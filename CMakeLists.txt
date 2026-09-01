@@ -538,7 +538,24 @@ if (WITH_CUDA)
     list(REMOVE_DUPLICATES CUDA_ARCH_LIST)
   endif()
 
-  cuda_select_nvcc_arch_flags(ARCH_FLAGS ${CUDA_ARCH_LIST})
+  # OpenNMT/CTranslate2#1933: FindCUDA's select_compute_arch regex accepts only
+  # one-digit compute majors ("9.0"), so "10.0" or "12.0" silently fall back to
+  # the autodetected set. A bare integer entry ("90", "100", "120") bypasses the
+  # module and becomes an explicit gencode flag; dotted entries and the named
+  # sets ("Auto", "Common") still go through cuda_select_nvcc_arch_flags.
+  set(ARCH_FLAGS "")
+  set(SELECT_ARCH_LIST "")
+  foreach(arch IN LISTS CUDA_ARCH_LIST)
+    if(arch MATCHES "^[0-9]+$")
+      list(APPEND ARCH_FLAGS "-gencode" "arch=compute_${arch},code=sm_${arch}")
+    else()
+      list(APPEND SELECT_ARCH_LIST ${arch})
+    endif()
+  endforeach()
+  if(SELECT_ARCH_LIST)
+    cuda_select_nvcc_arch_flags(SELECTED_ARCH_FLAGS ${SELECT_ARCH_LIST})
+    list(APPEND ARCH_FLAGS ${SELECTED_ARCH_FLAGS})
+  endif()
   list(APPEND CUDA_NVCC_FLAGS ${ARCH_FLAGS})
   set(CUDA_HOST_COMPILER ${CMAKE_CXX_COMPILER})
 
